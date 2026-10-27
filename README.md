@@ -21,15 +21,15 @@ A WordPress plugin that keeps your WordPress content (pages, posts, and WooComme
 2. Activate the plugin through the 'Plugins' menu in WordPress
 3. Configure your Git repository settings in the GitSync admin menu
 
-For detailed installation instructions, see the Installation guide in the sidebar or the `INSTALLATION.md` page.
+For detailed installation instructions, see the Installation guide in the sidebar or [docs/installation.md](docs/installation.md).
 
 ## Documentation
 
-- Quick Start: /quickstart.md
-- Installation: /installation.md
-- Contributing: /contributing.md
-- Testing: /testing.md
-- Changelog: /changelog.md
+- Quick Start: [docs/quickstart.md](docs/quickstart.md)
+- Installation: [docs/installation.md](docs/installation.md)
+- Contributing: [docs/contributing.md](docs/contributing.md)
+- Testing: [docs/testing.md](docs/testing.md)
+- Changelog: [docs/changelog.md](docs/changelog.md)
 
 ## License
 
