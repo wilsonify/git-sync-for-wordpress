@@ -1,0 +1,12 @@
+name: Primary Menu
+slug: primary
+locations:
+  - primary
+items:
+  - title: Home
+    page: shop
+  - title: About
+    page: about-test
+    children:
+      - title: External
+        url: "https://www.renewed-renaissance.com/faq"

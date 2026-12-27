@@ -7,6 +7,24 @@ title: Changelog
 
 All notable changes to GitSync will be documented in this file.
 
+## [2.0.0] - 2026-12-27
+
+### Added
+- Unified content loader for Markdown pages/posts/products, WooCommerce CSV exports, and YAML/JSON menus
+- WooCommerce variations, attributes, categories, tags, prices, stock, and gallery/media imports
+- Media reuse by SHA-256, adoption of existing attachments, dated upload folders, and cleanup for removed sources
+- Page slug resolution from title, explicit slug, date-stripped directory, and adoption of existing content
+- Menu sync with nested items, post/page/URL resolution, and theme locations
+- Deletion sync, dry-run mode, protected WooCommerce pages, URL origin rewriting, and structured CLI reports
+- WP-CLI commands `wp gitsync sync` and `wp gitsync status`, plus environment-based configuration
+- Real WordPress/WooCommerce/PostgreSQL integration harness (`tests/integration/run.sh`)
+
+### Changed
+- Runtime command runner no longer requires Composer's `symfony/process` or `vendor/autoload.php`
+- Markdown and YAML parsing rewritten for robust frontmatter and HTML conversion
+- Newest WooCommerce CSV export is authoritative; older exports are skipped with a warning
+- Unchanged content is compared in WordPress-normalized form so re-runs rewrite nothing
+
 ## [1.0.0] - 2025-01-15
 
 ### Added

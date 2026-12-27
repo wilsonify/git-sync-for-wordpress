@@ -1,0 +1,5 @@
+ID,Type,SKU,"GTIN, UPC, EAN, or ISBN",Name,Published,"Is featured?","Visibility in catalog","Short description",Description,"Tax status","In stock?",Stock,"Backorders allowed?","Sold individually?","Allow customer reviews?","Sale price","Regular price",Categories,Tags,Images,Position,Parent,Attribute 1 name,Attribute 1 value(s)
+1,simple,,,Simple Test Product,1,0,visible,Bad CSV short,Bad CSV description,taxable,1,,0,0,1,,100.00,art > prints,csvtag,https://www.renewed-renaissance.com/wp-content/uploads/2025/01/sample.png,0,,,
+2,simple,,,CSV Only Product,1,0,visible,From CSV,CSV body,taxable,1,3,0,0,1,4.50,5.00,art > prints,csvtag,,1,,,
+3,variable,,,Variable Test Product,1,0,visible,,,,taxable,1,,0,0,1,,,art,,,,,,
+4,variation,VAR-1-S,,,VAR-1-S,1,0,visible,,,,taxable,1,,0,0,1,,11,,,,"",0,Variable Test Product,Size,Small

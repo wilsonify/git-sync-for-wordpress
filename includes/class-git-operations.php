@@ -1,7 +1,7 @@
 <?php
 /**
  * Git Operations Class
- * Handles all Git operations for the plugin
+ * Handles all Git operations for the plugin.
  */
 
 namespace GitSync;
@@ -19,26 +19,35 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class GitSyncGitOperations {
-    
+
     /**
-     * Local repository path
+     * Local repository path.
      */
     private $repoPath;
-    
+
     /**
-     * Constructor
+     * Optional configuration instance.
      */
-    public function __construct( $repoPath = null ) {
+    private $config;
+
+    /**
+     * Constructor.
+     */
+    public function __construct( $repoPath = null, $config = null ) {
+        $this->config = $config instanceof GitSyncConfig ? $config : null;
         $this->repoPath = $repoPath ? rtrim( $repoPath, '/' ) : $this->determineDefaultRepoPath();
     }
-    
+
     private function determineDefaultRepoPath() {
+        if ( $this->config ) {
+            return $this->config->repoPath();
+        }
         $upload_dir = wp_upload_dir();
         return rtrim( $upload_dir['basedir'], '/' ) . '/gitsync-repo';
     }
-    
+
     /**
-     * Get repository path
+     * Get repository path.
      */
     public function getRepoPath() {
         return $this->repoPath;
@@ -49,23 +58,17 @@ class GitSyncGitOperations {
             $this->repoPath = rtrim( $path, '/' );
         }
     }
-    
+
     /**
-     * Check if git is available
-    *
-    * @codeCoverageIgnore Executes the system git binary which is environment-specific.
+     * Check if git is available.
      */
     public function isGitAvailable() {
-        $output = array();
-        $return_var = 0;
-        exec( 'git --version 2>&1', $output, $return_var );
-        return $return_var === 0;
+        $result = GitSyncCommandRunner::run( array( 'git', '--version' ), null, 15 );
+        return (bool) $result['success'];
     }
-    
+
     /**
-     * Clone or update repository
-    *
-    * @codeCoverageIgnore Orchestrates shell commands that depend on git availability.
+     * Clone or update repository.
      */
     public function syncRepository() {
         $configuration = $this->prepareSyncConfiguration();
@@ -74,7 +77,7 @@ class GitSyncGitOperations {
         }
 
         $repo_url = $configuration['repo_url'];
-        $branch = $configuration['branch'];
+        $branch   = $configuration['branch'];
 
         return $this->isRepoInitialized()
             ? $this->pullChanges( $branch )
@@ -82,8 +85,13 @@ class GitSyncGitOperations {
     }
 
     private function prepareSyncConfiguration() {
-        $repo_url = get_option( 'gitsync_repo_url', '' );
-        $branch = get_option( 'gitsync_branch', 'main' );
+        if ( $this->config ) {
+            $repo_url = $this->config->repoUrl();
+            $branch   = $this->config->branch();
+        } else {
+            $repo_url = (string) get_option( 'gitsync_repo_url', '' );
+            $branch   = (string) get_option( 'gitsync_branch', 'main' );
+        }
 
         if ( empty( $repo_url ) ) {
             return new WP_Error( 'no_repo_url', __( 'Repository URL is not configured.', 'gitsync' ) );
@@ -95,125 +103,136 @@ class GitSyncGitOperations {
 
         return array(
             'repo_url' => $repo_url,
-            'branch' => $branch,
+            'branch'   => $branch,
         );
     }
-    
+
     /**
-     * Check if repository is initialized
+     * Check if repository is initialized.
      */
     private function isRepoInitialized() {
         return file_exists( $this->repoPath . '/.git' );
     }
-    
+
+    private function credentials() {
+        if ( $this->config ) {
+            return array( $this->config->username(), $this->config->password() );
+        }
+        return array(
+            (string) get_option( 'gitsync_username', '' ),
+            (string) get_option( 'gitsync_token', '' ),
+        );
+    }
+
+    private function authedUrl( $url, $username, $password ) {
+        if ( '' === $username || '' === $password ) {
+            return $url;
+        }
+        return $this->addCredentialsToUrl( $url, $username, $password );
+    }
+
     /**
-     * Clone repository
-    *
-    * @codeCoverageIgnore Executes git clone against the filesystem.
+     * Clone repository.
      */
     private function cloneRepository( $repo_url, $branch ) {
-        // Ensure directory exists and is empty
         if ( ! file_exists( $this->repoPath ) ) {
             wp_mkdir_p( $this->repoPath );
         }
-        
-        $username = get_option( 'gitsync_username', '' );
-        $token = get_option( 'gitsync_token', '' );
+
+        list( $username, $password ) = $this->credentials();
 
         $validation_error = $this->validateCloneInputs( $repo_url, $branch );
         if ( $validation_error instanceof WP_Error ) {
             return $validation_error;
         }
-        
-        // Build authenticated URL if credentials provided
-        if ( ! empty( $username ) && ! empty( $token ) ) {
-            $repo_url = $this->addCredentialsToUrl( $repo_url, $username, $token );
-        }
-        
-        $command = sprintf(
-            'cd %s && git clone -b %s %s . 2>&1',
-            escapeshellarg( $this->repoPath ),
-            escapeshellarg( $branch ),
-            escapeshellarg( $repo_url )
-        );
-        
-        $output = array();
-        $return_var = 0;
-        exec( $command, $output, $return_var );
 
-        if ( $return_var !== 0 ) {
-            $msg = implode( "\n", $output );
-            // Mask token if present before logging
-            $this->logError( 'Clone failed: ' . $this->maskTokenInMessage( $msg, $token ) );
-            return new WP_Error( 'clone_failed', __( 'Failed to clone repository.', 'gitsync' ), $output );
+        $clone_url = $this->authedUrl( $repo_url, $username, $password );
+        $command   = array( 'git', 'clone', '--depth', '1', '--branch', $branch, '--single-branch', $clone_url, $this->repoPath );
+        $result    = GitSyncCommandRunner::run( $command, null, 300 );
+
+        if ( ! $result['success'] ) {
+            $message = implode( "\n", $result['output'] );
+            $this->logError( 'Clone failed: ' . $this->maskSecrets( $message, $username, $password ) );
+            return new WP_Error( 'clone_failed', __( 'Failed to clone repository.', 'gitsync' ), array() );
         }
-        
-    $this->logInfo( 'Repository cloned successfully.' );
+
+        // Do not keep credentials in .git/config.
+        GitSyncCommandRunner::run( array( 'git', 'remote', 'set-url', 'origin', $repo_url ), $this->repoPath, 30 );
+
+        $this->logInfo( 'Repository cloned successfully.' );
         return true;
     }
-    
+
     /**
-     * Pull changes from repository
-    *
-    * @codeCoverageIgnore Executes git fetch/reset against the filesystem.
+     * Pull changes from repository.
      */
     private function pullChanges( $branch ) {
-        $username = get_option( 'gitsync_username', '' );
-        $token = get_option( 'gitsync_token', '' );
+        list( $username, $password ) = $this->credentials();
 
         $branch_validation = $this->validateBranchInput( $branch );
         if ( $branch_validation instanceof WP_Error ) {
             return $branch_validation;
         }
 
-        // Configure credentials if provided
-        if ( ! empty( $username ) && ! empty( $token ) ) {
-            $this->configureCredentials();
+        $repo_url = '';
+        if ( $this->config ) {
+            $repo_url = $this->config->repoUrl();
+        } else {
+            $repo_url = (string) get_option( 'gitsync_repo_url', '' );
+        }
+        $fetch_url = $this->authedUrl( $repo_url, $username, $password );
+
+        $fetch = GitSyncCommandRunner::run(
+            array( 'git', 'fetch', '--depth', '1', $fetch_url, $branch ),
+            $this->repoPath,
+            300
+        );
+        if ( ! $fetch['success'] ) {
+            $message = implode( "\n", $fetch['output'] );
+            $this->logError( 'Pull failed: ' . $this->maskSecrets( $message, $username, $password ) );
+            return new WP_Error( 'pull_failed', __( 'Failed to pull changes.', 'gitsync' ), array() );
         }
 
-        $command = sprintf(
-            'cd %s && git fetch origin && git reset --hard origin/%s 2>&1',
-            escapeshellarg( $this->repoPath ),
-            escapeshellarg( $branch )
-        );
-        
-        $output = array();
-        $return_var = 0;
-        exec( $command, $output, $return_var );
-        
-        if ( $return_var !== 0 ) {
-            $msg = implode( "\n", $output );
-            $this->logError( 'Pull failed: ' . $this->maskTokenInMessage( $msg, $token ) );
-            return new WP_Error( 'pull_failed', __( 'Failed to pull changes.', 'gitsync' ), $output );
+        $reset = GitSyncCommandRunner::run( array( 'git', 'reset', '--hard', 'FETCH_HEAD' ), $this->repoPath, 120 );
+        if ( ! $reset['success'] ) {
+            $message = implode( "\n", $reset['output'] );
+            $this->logError( 'Reset failed: ' . $this->maskSecrets( $message, $username, $password ) );
+            return new WP_Error( 'pull_failed', __( 'Failed to pull changes.', 'gitsync' ), array() );
         }
-        
-    $this->logInfo( 'Changes pulled successfully.' );
+
+        $clean = GitSyncCommandRunner::run( array( 'git', 'clean', '-ffd' ), $this->repoPath, 120 );
+        if ( ! $clean['success'] ) {
+            $message = implode( "\n", $clean['output'] );
+            $this->logError( 'Clean failed: ' . $this->maskSecrets( $message, $username, $password ) );
+            return new WP_Error( 'pull_failed', __( 'Failed to clean repository.', 'gitsync' ), array() );
+        }
+
+        $this->logInfo( 'Changes pulled successfully.' );
         return true;
     }
-    
+
     /**
-     * Add credentials to URL
+     * Add credentials to URL.
      */
     private function addCredentialsToUrl( $url, $username, $token ) {
         $parsed = parse_url( $url );
         if ( ! $parsed ) {
             return $url;
         }
-        
-        $scheme = isset( $parsed['scheme'] ) ? $parsed['scheme'] : 'https';
-        $host = isset( $parsed['host'] ) ? $parsed['host'] : '';
-        $path = isset( $parsed['path'] ) ? $parsed['path'] : '';
 
-        // URL-encode credentials to prevent special chars from breaking the URL/shell
+        $scheme = isset( $parsed['scheme'] ) ? $parsed['scheme'] : 'https';
+        $host   = isset( $parsed['host'] ) ? $parsed['host'] : '';
+        $port   = isset( $parsed['port'] ) ? ':' . $parsed['port'] : '';
+        $path   = isset( $parsed['path'] ) ? $parsed['path'] : '';
+
         $u = rawurlencode( $username );
         $t = rawurlencode( $token );
 
-        return sprintf( '%s://%s:%s@%s%s', $scheme, $u, $t, $host, $path );
+        return sprintf( '%s://%s:%s@%s%s%s', $scheme, $u, $t, $host, $port, $path );
     }
 
     /**
      * Validate a branch name to avoid shell injection via branch input.
-     * Allows letters, numbers, dot, underscore, hyphen and slash (for names like feature/x).
      */
     private function validateBranch( $branch ) {
         if ( ! is_string( $branch ) ) {
@@ -223,7 +242,7 @@ class GitSyncGitOperations {
     }
 
     /**
-     * Basic repo URL validation - only allow common schemes and require a host/path
+     * Basic repo URL validation.
      */
     private function validateRepoUrl( $url ) {
         $looks_like_scp = strpos( $url, '@' ) !== false
@@ -239,13 +258,13 @@ class GitSyncGitOperations {
             return false;
         }
 
-        $scheme = isset( $parsed['scheme'] ) ? $parsed['scheme'] : '';
+        $scheme  = isset( $parsed['scheme'] ) ? $parsed['scheme'] : '';
         $allowed = array( 'https', 'http', 'git', 'ssh' );
         return in_array( $scheme, $allowed, true );
     }
 
     /**
-     * Mask token values in a message to avoid leaking secrets in logs
+     * Mask token values in a message to avoid leaking secrets in logs.
      */
     private function maskTokenInMessage( $message, $token ) {
         if ( empty( $token ) ) {
@@ -253,17 +272,13 @@ class GitSyncGitOperations {
         }
         return str_replace( $token, '****', $message );
     }
-    
-    /**
-     * Configure credentials for git
-    *
-    * @codeCoverageIgnore Writes git config in the working tree; exercised only in integration.
-     */
-    private function configureCredentials() {
-        exec( sprintf(
-            'cd %s && git config credential.helper store 2>&1',
-            escapeshellarg( $this->repoPath )
-        ) );
+
+    private function maskSecrets( $message, $username, $password ) {
+        $message = $this->maskTokenInMessage( $message, $password );
+        if ( '' !== $password ) {
+            $message = $this->maskTokenInMessage( $message, rawurlencode( $password ) );
+        }
+        return $message;
     }
 
     /**
@@ -289,49 +304,47 @@ class GitSyncGitOperations {
 
         return null;
     }
-    
+
     /**
-     * Get list of markdown files in repository
-    *
-    * @codeCoverageIgnore Reads the repository working tree from disk.
+     * Get list of markdown files in repository.
      */
     public function getMarkdownFiles() {
         if ( ! $this->isRepoInitialized() ) {
             return array();
         }
-        
-        $files = array();
+
+        $files    = array();
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator( $this->repoPath, RecursiveDirectoryIterator::SKIP_DOTS ),
             RecursiveIteratorIterator::SELF_FIRST
         );
-        
+
         foreach ( $iterator as $file ) {
-            if ( $file->isFile() && in_array( strtolower( $file->getExtension() ), array( 'md', 'markdown' ) ) ) {
-                // Skip .git directory
-                if ( strpos( $file->getPathname(), '/.git/' ) !== false ) {
-                    continue;
-                }
+            if ( ! $file->isFile() ) {
+                continue;
+            }
+            $path = str_replace( '\\', '/', $file->getPathname() );
+            if ( strpos( $path, '/.git/' ) !== false ) {
+                continue;
+            }
+            if ( in_array( strtolower( $file->getExtension() ), array( 'md', 'markdown' ), true ) ) {
                 $files[] = $file->getPathname();
             }
         }
-        
+
+        sort( $files );
         return $files;
     }
-    
+
     /**
-     * Log error message
-    *
-    * @codeCoverageIgnore Thin wrapper around error_log for operational visibility.
+     * Log error message.
      */
     private function logError( $message ) {
         error_log( '[GitSync Error] ' . $message );
     }
-    
+
     /**
-     * Log info message
-    *
-    * @codeCoverageIgnore Thin wrapper around error_log for operational visibility.
+     * Log info message.
      */
     private function logInfo( $message ) {
         if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {

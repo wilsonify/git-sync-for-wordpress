@@ -41,6 +41,7 @@ function sanitize_title( $title ) {
 
 function sanitize_text_field( $value ) { return trim( (string) $value ); }
 function esc_url_raw( $url ) { return $url; }
+function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
 function __ ( $text, $domain = null ) {
     if ( null !== $domain ) {
         // domain parameter kept for signature parity with WordPress

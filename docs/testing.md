@@ -24,30 +24,22 @@ vendor/bin/phpunit -v
 ```
 
 Notes
-- Tests are lightweight unit tests that stub minimal WordPress functions in `tests/bootstrap.php`.
+- Unit tests stub minimal WordPress functions in `tests/bootstrap.php` (29 tests, 89 assertions).
 
+## Integration tests against real WordPress, WooCommerce and PostgreSQL
 
-TESTING
-=======
+`tests/integration/run.sh` starts throwaway PostgreSQL and WordPress containers
+using the shop image (WordPress 7.2, WooCommerce 11.4.1, pg4wp) and runs
+`tests/integration/run.php` inside WordPress. It covers dry run, first import,
+idempotent re-run, updates, deletions, media cleanup, protected pages, options,
+menus, CSV precedence, and (when the sibling `renewed-renaissance-content`
+checkout exists) the real content repository.
 
-Quick instructions to run the unit tests for this plugin.
-
-Prerequisites
-- PHP >= 7.4
-- Composer
-
-Install dev dependencies
-
-```bash
-composer install
-```
-
-Run the test suite
+Requirements: Docker, and the image available locally or pullable from GHCR.
 
 ```bash
-vendor/bin/phpunit -v
+bash tests/integration/run.sh
 ```
 
-Notes
-- Tests are lightweight unit tests that stub minimal WordPress functions in `tests/bootstrap.php`.
-- Additional integration tests requiring a full WP environment can be added later (e.g., using the WordPress Test Suite or WP Testbench).
+Override images with `WORDPRESS_IMAGE` and `POSTGRES_IMAGE` if needed. Set
+`KEEP_HARNESS=1` to keep the containers after a failure for inspection.

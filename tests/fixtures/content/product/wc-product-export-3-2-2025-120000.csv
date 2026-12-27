@@ -1,0 +1,2 @@
+ID,Type,SKU,"GTIN, UPC, EAN, or ISBN",Name,Published,"Is featured?","Visibility in catalog","Short description",Description,"Tax status","In stock?",Stock,"Backorders allowed?","Sold individually?","Allow customer reviews?","Sale price","Regular price",Categories,Tags,Images,Position,Parent,Attribute 1 name,Attribute 1 value(s)
+1,simple,,,Simple Test Product,1,0,visible,Old CSV short,Old description,taxable,1,,0,0,1,,99.00,art > prints,oldtag,,0,,,
