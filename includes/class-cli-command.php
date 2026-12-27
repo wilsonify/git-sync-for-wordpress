@@ -19,8 +19,10 @@ class GitSyncCliCommand {
      * [--dry-run]
      * : Report what would change without writing to WordPress.
      *
-     * [--no-fetch]
-     * : Use the existing checkout instead of running git fetch.
+     * [--fetch]
+     * : Fetch from the remote repository before syncing (default).
+     *
+     * Use --no-fetch to skip git fetch and sync the existing checkout.
      *
      * [--repo=<path>]
      * : Path to an existing repository checkout.
@@ -33,7 +35,7 @@ class GitSyncCliCommand {
     public function sync( $args, $assoc_args ) {
         $options = array(
             'dry_run'  => ! empty( $assoc_args['dry-run'] ),
-            'no_fetch' => ! empty( $assoc_args['no-fetch'] ),
+            'no_fetch' => array_key_exists( 'fetch', $assoc_args ) && ! $assoc_args['fetch'],
         );
         if ( ! empty( $assoc_args['repo'] ) ) {
             $options['repo'] = $assoc_args['repo'];
