@@ -180,6 +180,18 @@ class GitSyncContentSync {
     }
 
     /**
+     * Compare text allowing WordPress/KSES entity normalization differences.
+     * The same content may be stored as & or &amp; depending on request context.
+     */
+    private function textsEqual( $current, $desired ) {
+        if ( (string) $current === (string) $desired ) {
+            return true;
+        }
+        return html_entity_decode( (string) $current, ENT_QUOTES | ENT_HTML5, 'UTF-8' )
+            === html_entity_decode( (string) $desired, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+    }
+
+    /**
      * Rewrite configured origins to the current site URL.
      */
     private function rewriteText( $text ) {
@@ -453,10 +465,6 @@ class GitSyncContentSync {
         $title   = $this->resolveTitle( $item );
         $content = $this->rewriteText( $item['content'] );
         $status  = $this->normalizeStatus( isset( $metadata['status'] ) ? $metadata['status'] : 'publish' );
-        // WordPress runs content through content_save_pre (KSES entity
-        // normalization, for example & to &amp;). Compare against the same
-        // filtered form so unchanged content is not rewritten every run.
-        $compare_content = $this->dryRun() ? $content : wp_kses_post( $content );
         $postarr = array(
             'post_title'   => $title,
             'post_content' => $content,
@@ -508,8 +516,12 @@ class GitSyncContentSync {
         $post  = get_post( $existing_id );
         $diffs = array();
         foreach ( array( 'post_title', 'post_content', 'post_status', 'post_name' ) as $field ) {
-            $desired = ( 'post_content' === $field ) ? $compare_content : $postarr[ $field ];
-            if ( (string) $post->$field !== (string) $desired ) {
+            if ( in_array( $field, array( 'post_title', 'post_content' ), true ) ) {
+                $different = ! $this->textsEqual( $post->$field, $postarr[ $field ] );
+            } else {
+                $different = (string) $post->$field !== (string) $postarr[ $field ];
+            }
+            if ( $different ) {
                 $diffs[] = $field;
             }
         }
@@ -928,12 +940,27 @@ class GitSyncContentSync {
             return;
         }
 
-        // Compare existing product fields.
-        $set( 'name', $title, $product->get_name() );
-        $set( 'slug', $item['slug'], $product->get_slug() );
-        $set( 'status', $status, $product->get_status() );
-        $set( 'description', $description, (string) $product->get_description( 'edit' ) );
-        $set( 'short_description', $short_description, (string) $product->get_short_description( 'edit' ) );
+        // Compare existing product fields and apply the matching setters.
+        if ( ! $this->textsEqual( $title, $product->get_name() ) ) {
+            $diffs[] = 'name';
+            $product->set_name( $title );
+        }
+        if ( (string) $item['slug'] !== (string) $product->get_slug() ) {
+            $diffs[] = 'slug';
+            $product->set_slug( $item['slug'] );
+        }
+        if ( $status !== $product->get_status() ) {
+            $diffs[] = 'status';
+            $product->set_status( $status );
+        }
+        if ( ! $this->textsEqual( $description, (string) $product->get_description( 'edit' ) ) ) {
+            $diffs[] = 'description';
+            $product->set_description( $description );
+        }
+        if ( ! $this->textsEqual( $short_description, (string) $product->get_short_description( 'edit' ) ) ) {
+            $diffs[] = 'short_description';
+            $product->set_short_description( $short_description );
+        }
 
         $regular = isset( $metadata['regular_price'] ) ? (string) $metadata['regular_price'] : null;
         if ( null !== $regular ) {
