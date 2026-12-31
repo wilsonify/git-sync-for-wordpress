@@ -1210,7 +1210,7 @@ class GitSyncContentSync {
             sort( $parts );
             return 'attr:' . implode( '|', $parts );
         }
-        return 'variation:' . md5( wp_json_encode( $variation ) );
+        return 'variation:' . hash( 'sha256', wp_json_encode( $variation ) );
     }
 
     private function getProductVariationIds( $product_id ) {

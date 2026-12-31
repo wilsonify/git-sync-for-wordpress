@@ -22,7 +22,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 cleanup() {
-  if [ "${KEEP_HARNESS:-0}" != "1" ]; then
+  if [[ "${KEEP_HARNESS:-0}" != "1" ]]; then
     docker rm -f "$WP_NAME" "$PG_NAME" >/dev/null 2>&1 || true
     docker network rm "$NET_NAME" >/dev/null 2>&1 || true
   fi
@@ -50,7 +50,7 @@ docker run -d --name "$WP_NAME" --network "$NET_NAME" \
   -v "$ROOT:/opt/gitsync:ro" \
   "$IMAGE" -c 'sleep infinity' >/dev/null
 
-if [ -d "$ROOT/../renewed-renaissance-content" ]; then
+if [[ -d "$ROOT/../renewed-renaissance-content" ]]; then
   REAL_REPO=1
 else
   REAL_REPO=0
@@ -68,7 +68,7 @@ for _ in $(seq 1 60); do
   fi
   sleep 1
 done
-if [ "$ready" != "1" ]; then
+if [[ "$ready" != "1" ]]; then
   echo "PostgreSQL did not become ready" >&2
   docker logs "$PG_NAME" >&2 || true
   exit 1
@@ -91,7 +91,7 @@ docker exec "$WP_NAME" sh -ec '
   cp -a /opt/gitsync/tests/fixtures/content/. /opt/content/
 '
 
-if [ "$REAL_REPO" = "1" ]; then
+if [[ "$REAL_REPO" = "1" ]]; then
   docker cp "$ROOT/../renewed-renaissance-content/." "$WP_NAME:/opt/real-content" >/dev/null
 fi
 
